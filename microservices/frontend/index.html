@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShopLab</title>
+<style>
+:root{--bg:#f4f5fb;--card:#fff;--text:#1b1f2e;--muted:#6b7280;--accent:#4f46e5;--accent-d:#4338ca;--border:#e6e8f0;--ok:#15803d;--err:#b91c1c;--shadow:0 4px 16px rgba(30,30,80,.07)}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1120;--card:#171b30;--text:#e9ebf5;--muted:#98a1b9;--border:#272d4a;--shadow:0 4px 16px rgba(0,0,0,.45);--accent:#818cf8;--accent-d:#6366f1}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;padding:12px 20px;flex-wrap:wrap}
+.brand{font-weight:700;font-size:1.2rem}
+.badge{font-size:.72rem;padding:3px 10px;border-radius:999px;background:var(--accent);color:#fff;text-transform:uppercase;letter-spacing:.05em}
+.chip{font-size:.8rem;color:var(--muted);border:1px solid var(--border);padding:3px 10px;border-radius:999px}
+.spacer{flex:1}
+button{font:inherit;cursor:pointer;border:0;border-radius:8px;padding:8px 14px;background:var(--accent);color:#fff}
+button:hover{background:var(--accent-d)}
+button.ghost{background:transparent;color:var(--text);border:1px solid var(--border)}
+button.ghost:hover{background:var(--bg)}
+button:disabled{opacity:.5;cursor:not-allowed}
+input{font:inherit;padding:9px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);width:100%}
+nav{display:flex;gap:6px;max-width:1100px;margin:20px auto 0;padding:0 20px;flex-wrap:wrap}
+nav button{background:transparent;color:var(--muted);border:1px solid transparent}
+nav button.active{background:var(--card);color:var(--accent);border-color:var(--border);font-weight:600}
+main{max-width:1100px;margin:0 auto;padding:16px 20px 60px}
+.toolbar{display:flex;gap:10px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;box-shadow:var(--shadow)}
+.thumb{height:90px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:2rem;font-weight:700;color:#fff;margin-bottom:12px}
+.pname{font-weight:600}
+.price{font-size:1.2rem;font-weight:700;margin:4px 0}
+.muted{color:var(--muted);font-size:.85rem}
+.buy{display:flex;gap:8px;margin-top:12px}
+.buy input{width:68px}
+.tablewrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
+th{color:var(--muted);font-weight:600;font-size:.85rem}
+.form{max-width:380px;display:grid;gap:12px}
+.empty{text-align:center;color:var(--muted);padding:40px 0}
+dialog{border:1px solid var(--border);border-radius:14px;background:var(--card);color:var(--text);padding:22px;width:min(360px,92vw)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog .row{display:flex;gap:8px;margin-top:6px}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);display:grid;gap:8px;z-index:20}
+.t{padding:10px 16px;border-radius:10px;color:#fff;box-shadow:var(--shadow)}
+.t.ok{background:var(--ok)}.t.err{background:var(--err)}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">🛒 ShopLab</span>
+  <span class="badge" id="arch">…</span>
+  <span class="chip" title="Time taken by the last API call">⏱ last request: <b id="lat">–</b></span>
+  <span class="spacer"></span>
+  <span class="muted" id="who"></span>
+  <button id="loginBtn">Login / Register</button>
+  <button class="ghost hidden" id="logoutBtn">Logout</button>
+</header>
+
+<nav>
+  <button data-view="products" class="active">Products</button>
+  <button data-view="orders">My Orders</button>
+  <button data-view="add">Add Product</button>
+</nav>
+
+<main>
+  <section id="v-products">
+    <div class="toolbar"><input id="search" type="search" name="product-query" autocomplete="off" readonly aria-label="Search products by name" placeholder="Search products by name…"><button class="ghost" id="clearSearch" type="button">Clear</button></div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <section id="v-orders" class="hidden">
+    <div class="card tablewrap" id="ordersBox"></div>
+  </section>
+
+  <section id="v-add" class="hidden">
+    <div class="card form">
+      <h3 style="margin:0">Add a new product</h3>
+      <input id="pName" placeholder="Product name">
+      <input id="pPrice" type="number" min="0" step="0.01" placeholder="Price">
+      <input id="pStock" type="number" min="0" value="100" placeholder="Stock">
+      <button id="addBtn">Add product</button>
+      <span class="muted">Login required.</span>
+    </div>
+  </section>
+</main>
+
+<dialog id="dlg">
+  <h3 style="margin-top:0">Login / Register</h3>
+  <div class="form" style="max-width:none">
+    <input id="email" type="email" placeholder="Email">
+    <input id="password" type="password" placeholder="Password">
+    <div class="row">
+      <button id="doLogin">Login</button>
+      <button class="ghost" id="doRegister">Register</button>
+      <button class="ghost" id="doCancel">Cancel</button>
+    </div>
+  </div>
+</dialog>
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); Object.assign(e, props); kids.forEach(k => e.append(k)); return e; };
+let token = localStorage.getItem('token') || '';
+let email = localStorage.getItem('email') || '';
+let products = [];
+let searchTimer;
+let productRequest = 0;
+
+function toast(msg, type = 'ok') {
+  const t = el('div', { className: 't ' + type, textContent: msg });
+  $('#toast').append(t);
+  setTimeout(() => t.remove(), 3500);
+}
+
+async function api(path, opts = {}) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  const t0 = performance.now();
+  const res = await fetch(path, { ...opts, headers });
+  $('#lat').textContent = Math.round(performance.now() - t0) + ' ms';
+  let data = null;
+  try { data = await res.json(); } catch (e) {}
+  if (res.status === 401 && token) { logout(true); }
+  if (!res.ok) throw new Error((data && data.error) || 'HTTP ' + res.status);
+  return data;
+}
+
+/* ---------- auth ---------- */
+function refreshAuthUI() {
+  $('#who').textContent = token ? email : '';
+  $('#loginBtn').classList.toggle('hidden', !!token);
+  $('#logoutBtn').classList.toggle('hidden', !token);
+}
+function logout(expired) {
+  token = ''; email = '';
+  localStorage.removeItem('token'); localStorage.removeItem('email');
+  refreshAuthUI();
+  toast(expired ? 'Session expired, please login again' : 'Logged out', expired ? 'err' : 'ok');
+  if (currentView === 'orders') loadOrders();
+}
+async function auth(kind) {
+  const creds = { email: $('#email').value.trim(), password: $('#password').value };
+  try {
+    if (kind === 'register') await api('/register', { method: 'POST', body: JSON.stringify(creds) });
+    const r = await api('/login', { method: 'POST', body: JSON.stringify(creds) });
+    token = r.token; email = creds.email;
+    localStorage.setItem('token', token); localStorage.setItem('email', email);
+    refreshAuthUI(); $('#dlg').close();
+    toast(kind === 'register' ? 'Account created, logged in' : 'Logged in');
+    if (currentView === 'orders') loadOrders();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+/* ---------- products ---------- */
+function renderProducts() {
+  const list = products;
+  const grid = $('#grid');
+  if (!list.length) { grid.replaceChildren(el('div', { className: 'empty', textContent: 'No products found' })); return; }
+  grid.replaceChildren(...list.map(p => {
+    const qty = el('input', { type: 'number', min: 1, value: 1 });
+    const btn = el('button', { textContent: 'Buy', disabled: p.stock < 1, onclick: () => buy(p, qty.value) });
+    return el('div', { className: 'card' },
+      el('div', { className: 'thumb', textContent: p.name.charAt(0).toUpperCase(), style: `background:hsl(${(p.id * 37) % 360},62%,52%)` }),
+      el('div', { className: 'pname', textContent: p.name }),
+      el('div', { className: 'price', textContent: '$' + Number(p.price).toFixed(2) }),
+      el('div', { className: 'muted', textContent: 'In stock: ' + p.stock }),
+      el('div', { className: 'buy' }, qty, btn));
+  }));
+}
+async function loadProducts() {
+  const request = ++productRequest;
+  const q = $('#search').value.trim();
+  try {
+    const data = await api('/products' + (q ? '?q=' + encodeURIComponent(q) : ''));
+    if (request !== productRequest) return;
+    products = data;
+    renderProducts();
+  } catch (e) { if (request === productRequest) toast(e.message, 'err'); }
+}
+async function buy(p, qty) {
+  if (!token) { toast('Please login first', 'err'); $('#dlg').showModal(); return; }
+  try {
+    const o = await api('/orders', { method: 'POST', body: JSON.stringify({ product_id: p.id, quantity: Number(qty) }) });
+    toast('Order #' + o.id + ' placed, total $' + Number(o.total).toFixed(2));
+    loadProducts();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+/* ---------- orders ---------- */
+async function loadOrders() {
+  const box = $('#ordersBox');
+  if (!token) { box.replaceChildren(el('div', { className: 'empty', textContent: 'Please login to see your orders.' })); return; }
+  try {
+    const rows = await api('/orders');
+    if (!rows.length) { box.replaceChildren(el('div', { className: 'empty', textContent: 'No orders yet.' })); return; }
+    const names = Object.fromEntries(products.map(p => [p.id, p.name]));
+    const head = el('tr', {}, ...['Order', 'Product', 'Qty', 'Total', 'Date'].map(h => el('th', { textContent: h })));
+    const body = rows.map(o => el('tr', {},
+      el('td', { textContent: '#' + o.id }),
+      el('td', { textContent: names[o.product_id] || 'Product #' + o.product_id }),
+      el('td', { textContent: o.quantity }),
+      el('td', { textContent: '$' + Number(o.total).toFixed(2) }),
+      el('td', { textContent: new Date(o.created_at).toLocaleString() })));
+    box.replaceChildren(el('table', {}, el('thead', {}, head), el('tbody', {}, ...body)));
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+/* ---------- add product ---------- */
+async function addProduct() {
+  if (!token) { toast('Please login first', 'err'); $('#dlg').showModal(); return; }
+  try {
+    const body = { name: $('#pName').value.trim(), price: Number($('#pPrice').value), stock: Number($('#pStock').value) };
+    const r = await api('/products', { method: 'POST', body: JSON.stringify(body) });
+    toast('Product #' + r.id + ' added');
+    $('#pName').value = ''; $('#pPrice').value = '';
+    loadProducts();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+/* ---------- navigation ---------- */
+let currentView = 'products';
+function show(view) {
+  currentView = view;
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+  ['products', 'orders', 'add'].forEach(v => $('#v-' + v).classList.toggle('hidden', v !== view));
+  if (view === 'products') {
+    $('#search').value = '';
+    clearTimeout(searchTimer);
+    loadProducts();
+  }
+  if (view === 'orders') loadOrders();
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.view));
+$('#loginBtn').onclick = () => $('#dlg').showModal();
+$('#logoutBtn').onclick = () => logout(false);
+$('#doLogin').onclick = () => auth('login');
+$('#doRegister').onclick = () => auth('register');
+$('#doCancel').onclick = () => $('#dlg').close();
+$('#addBtn').onclick = addProduct;
+const searchField = $('#search');
+searchField.value = '';
+searchField.addEventListener('focus', () => {
+  if (searchField.readOnly) {
+    searchField.value = '';
+    searchField.readOnly = false;
+  }
+});
+window.addEventListener('pageshow', () => {
+  if (searchField.readOnly && searchField.value) {
+    searchField.value = '';
+    loadProducts();
+  }
+});
+$('#search').oninput = () => {
+  ++productRequest;
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(loadProducts, 250);
+};
+$('#clearSearch').onclick = () => {
+  $('#search').value = '';
+  clearTimeout(searchTimer);
+  loadProducts();
+  $('#search').focus();
+};
+
+fetch('/health').then(r => r.json()).then(d => $('#arch').textContent = d.architecture || 'app').catch(() => $('#arch').textContent = 'offline');
+refreshAuthUI();
+loadProducts();
+</script>
+</body>
+</html>

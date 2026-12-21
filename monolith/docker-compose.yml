@@ -1,0 +1,37 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: shop
+      POSTGRES_DB: shop
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shop -d shop"]
+      interval: 3s
+      retries: 20
+
+  app:
+    build: .
+    ports:
+      - "8000:5000"
+    environment:
+      DATABASE_URL: postgresql://shop:shop@db:5432/shop
+      SECRET_KEY: shared-secret
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Optional: Locust web UI inside Docker  ->  docker compose --profile loadtest up -d
+  # then open http://localhost:8089
+  locust:
+    image: locustio/locust
+    profiles: ["loadtest"]
+    ports:
+      - "8089:8089"
+    volumes:
+      - ../locust:/mnt/locust
+    command: -f /mnt/locust/locustfile.py --host http://app:5000
+    depends_on:
+      - app

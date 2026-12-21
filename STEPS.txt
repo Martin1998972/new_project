@@ -1,0 +1,206 @@
+=====================================================================
+ MONOLITH vs MICROSERVICES  -  EASY STEPS
+ (Flask + PostgreSQL + Docker + Locust + UI)
+=====================================================================
+
+KYA KYA HAI IS PROJECT MEIN
+---------------------------
+ - UI (website): dono apps mein same screen -> http://localhost:8000
+     Products dekho, search karo, Login/Register, Buy karo,
+     My Orders, Add Product. Header mein badge dikhata hai ki
+     MONOLITH chal raha hai ya MICROSERVICES, aur "last request" mein
+     har API call ka time (ms).
+ - API: /register /login /products /orders  (dono apps mein same)
+ - Docker: har app ek command se chalta hai
+ - Locust: load test (command line ya browser UI)
+ - tools/run_test.py: ek command = Locust + CPU/RAM + results table
+ - local/ : bina Docker ke localhost pe chalane ki scripts
+
+ Folder:
+   monolith/        -> single Flask app + Postgres (docker compose)
+   microservices/   -> auth + products + orders + nginx gateway
+   locust/          -> locustfile.py
+   tools/           -> run_test.py
+   local/           -> bina Docker wali scripts
+   results/         -> test results yahan aate hain
+
+
+IMPORTANT NIYAM
+---------------
+ * Dono apps port 8000 use karte hain -> EK TIME PE SIRF EK chalao.
+ * Report ke numbers ke liye DOCKER wala tarika use karo (Option A).
+ * Option B (bina Docker) sirf demo / development ke liye hai.
+
+
+=====================================================================
+ OPTION A: DOCKER SE CHALAO  (recommended)
+=====================================================================
+Chahiye: Docker Desktop (chalu hona chahiye), Python 3.10+
+
+STEP A1: Locust install (ek baar)
+    pip install locust
+
+STEP A2: MONOLITH start
+    cd monolith
+    docker compose up --build -d
+    docker compose ps          (app aur db "running" hone chahiye)
+
+STEP A3: Browser kholo
+    http://localhost:8000
+    -> Header mein badge: MONOLITH
+    -> "Login / Register" dabao, email + password daalo, Register dabao
+    -> Products pe Buy dabao, "My Orders" tab mein order dekho
+
+STEP A4: LOAD TEST (monolith)
+    Project ke main folder mein aao (jahan STEPS.txt hai):
+        cd ..
+        python tools/run_test.py --arch monolith --users 10 --time 60
+        python tools/run_test.py --arch monolith --users 50 --time 60
+        python tools/run_test.py --arch monolith --users 100 --time 60
+
+    Har run ke baad screen pe result aata hai aur
+    results/summary.csv mein ek line judti hai:
+      avg response, 95th percentile, throughput (req/s),
+      failure rate, avg CPU %, avg memory (MiB)
+
+    (Ek run = ~60 sec. Tip: test 3 baar chalao aur average lo.)
+
+STEP A5: MONOLITH band karo
+        cd monolith
+        docker compose down -v
+        cd ..
+    ("-v" zaroori hai taaki agla test fresh database se start ho)
+
+STEP A6: MICROSERVICES start
+        cd microservices
+        docker compose up --build -d
+        docker compose ps       (db, auth, products, orders, gateway)
+    Browser: http://localhost:8000  -> badge: MICROSERVICES
+
+STEP A7: LOAD TEST (microservices) - same users/time
+        cd ..
+        python tools/run_test.py --arch microservices --users 10 --time 60
+        python tools/run_test.py --arch microservices --users 50 --time 60
+        python tools/run_test.py --arch microservices --users 100 --time 60
+
+STEP A8: Band karo
+        cd microservices
+        docker compose down -v
+        cd ..
+
+STEP A9: results/summary.csv kholo (Excel mein) -> comparison table
+    aur graphs ready. Yahi report ka data hai.
+
+
+LOCUST KA BROWSER UI (optional, live graphs dekhne ke liye)
+-----------------------------------------------------------
+ Tarika 1 (Docker ke andar):
+     cd monolith           (ya microservices)
+     docker compose --profile loadtest up --build -d
+     Browser: http://localhost:8089   -> users aur spawn rate daalo -> Start
+     (Host pehle se set hai.)
+ Tarika 2 (apne computer se):
+     locust -f locust/locustfile.py --host http://localhost:8000
+     Browser: http://localhost:8089
+
+ Note: report ke official numbers ke liye run_test.py use karo
+ (Locust container ke andar chalane se CPU numbers badal jate hain).
+
+
+=====================================================================
+ OPTION B: BINA DOCKER, SIRF LOCALHOST PE
+=====================================================================
+Chahiye: Python 3.10+ aur PostgreSQL
+
+STEP B1: Python packages (ek baar)
+    pip install -r local/requirements.txt
+
+STEP B2: PostgreSQL chalu karo (koi ek tarika)
+    (a) Agar Postgres installed hai: user "postgres", password "postgres",
+        port 5432 hona chahiye.
+    (b) Install nahi hai par Docker hai, sirf database ke liye:
+        docker run --name shop-pg -e POSTGRES_PASSWORD=postgres -p 5432:5432 -d postgres:16
+    (c) Alag user/password hai to pehle yeh set karo:
+        Windows CMD:   set PG_BASE=postgresql://USER:PASS@localhost:5432
+        Mac/Linux:     export PG_BASE=postgresql://USER:PASS@localhost:5432
+
+STEP B3: Databases banao + 100 sample products
+    python local/setup_db.py
+    (Fresh start chahiye to:  python local/setup_db.py --reset)
+
+STEP B4: MONOLITH chalao
+    python local/run_local.py monolith
+    Browser: http://localhost:8000      (band karne ke liye Ctrl+C)
+
+STEP B5: MICROSERVICES chalao (pehle monolith band karo)
+    python local/run_local.py microservices
+    Browser: http://localhost:8000      (band karne ke liye Ctrl+C)
+    (Andar 4 process chalte hain: auth 5001, products 5002,
+     orders 5003, gateway 8000)
+
+STEP B6: Locust (app chalte hue, naye terminal mein)
+    locust -f locust/locustfile.py --host http://localhost:8000
+    Browser: http://localhost:8089
+    ya bina browser ke:
+    locust -f locust/locustfile.py --host http://localhost:8000 --headless -u 10 -r 5 -t 60s
+
+Note: Option B mein Flask ka development server aur Python gateway use
+hota hai, isliye yahan ke numbers report mein mat lo - Docker (Option A)
+ke numbers lo.
+
+
+=====================================================================
+ REPORT MEIN YEH POINTS LIKHO
+=====================================================================
+ - Dono apps functionally equivalent hain (same endpoints, same UI).
+ - Dono Docker Compose se, ek hi machine par, ek ek karke test hue.
+ - Har container mein 2 gunicorn workers.
+ - Microservices mein: 3 services + nginx gateway + 3 alag databases;
+   orders service, products service ko REST se call karti hai
+   (extra network hop = overhead).
+ - Monolith mein order ek hi SQL statement mein hota hai.
+ - Password hashing iterations kam rakhi hain taaki test
+   architecture ko measure kare, hashing ko nahi.
+ - Metrics: response time (avg, p95), throughput, failure rate,
+   CPU, memory.
+ - Conclusion: kab monolith better, kab microservices.
+
+
+=====================================================================
+ GITHUB PE DALNA
+=====================================================================
+    git init
+    git add .
+    git commit -m "monolith vs microservices with UI"
+    git remote add origin <aapke-repo-ka-url>
+    git branch -M main
+    git push -u origin main
+
+
+=====================================================================
+ PROBLEM AAYE TO
+=====================================================================
+ Port 8000 already in use
+    -> Pehle wala app band karo: docker compose down -v
+       ya Option B wala Ctrl+C. Check: docker ps
+
+ Browser mein page nahi khul raha
+    -> 20-30 second ruko (pehli baar build + database setup time leta hai)
+       docker compose logs   se error dekho
+
+ Purana data / purane users aa rahe hain
+    -> docker compose down -v   (Docker)
+       python local/setup_db.py --reset   (local)
+
+ run_test.py: "docker stats data nahi mila"
+    -> Container names "monolith-..." ya "microservices-..." se shuru
+       hone chahiye (compose folder ka naam). Folder ka naam mat badlo.
+
+ setup_db.py: Postgres se connect nahi hua
+    -> Postgres chalu hai? password "postgres" hai? Nahi to PG_BASE set karo.
+
+ "locust" command nahi mil raha (Windows)
+    -> python -m locust ...  use karo
+
+ UI badal ke dono jagah copy karna padega:
+    monolith/static/index.html  aur  microservices/frontend/index.html
